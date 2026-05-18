@@ -17,6 +17,7 @@ Thư viện quảng cáo AdMob hoàn chỉnh cho SwiftUI, hỗ trợ tất cả 
   - [Native Ads](#5-native-ads)
   - [Native Ads với Custom XIB](#6-native-ads-với-custom-xib)
 - [Event Callbacks](#-event-callbacks)
+- [Full ads / Non-full ads](#-full-ads--non-full-ads)
 - [GDPR Consent](#-gdpr-consent)
 - [API Reference](#-api-reference)
 - [Testing](#-testing)
@@ -36,6 +37,7 @@ Thư viện quảng cáo AdMob hoàn chỉnh cho SwiftUI, hỗ trợ tất cả 
 | ✅ Native Ads | Quảng cáo tự nhiên với custom layout |
 | ✅ Custom XIB | Hỗ trợ load Native Ads từ XIB/Storyboard |
 | ✅ Event Callbacks | Bắt tất cả các sự kiện (impression, click, dismiss...) |
+| ✅ Full ads / Non-full ads | Phân loại user theo paid ad revenue event |
 | ✅ GDPR Consent | Hỗ trợ Google UMP cho EU/EEA |
 
 ---
@@ -599,6 +601,91 @@ func setupAdTracking() {
 
 ---
 
+## 💰 Full ads / Non-full ads
+
+Thư viện có cờ persistent `FULL_ADS` để app phân loại user theo paid ad revenue.
+
+Ý nghĩa:
+
+| Trạng thái | Ý nghĩa | Cột config nên dùng |
+|------------|---------|---------------------|
+| `AdMobLibrary.isFullAds == false` | User chưa từng có paid ad event với revenue > 0 | Non-full ads |
+| `AdMobLibrary.isFullAds == true` | User đã từng có paid ad event với revenue > 0 | Full ads |
+
+Mặc định khi app chưa có key `FULL_ADS`, giá trị là `false`.
+
+### Khi nào `isFullAds` chuyển thành `true`?
+
+Google Mobile Ads gọi `paidEventHandler` khi ad có paid event. Thư viện tự xử lý cho tất cả format hiện có: Banner, Interstitial, Rewarded, Rewarded Interstitial, App Open và Native.
+
+Luồng nội bộ:
+
+```text
+paidEventHandler
+→ AdMobPaidEventTracker.record(...)
+→ recordPaidRevenue(valueMicros:)
+→ nếu valueMicros > 0 thì lưu FULL_ADS = true
+```
+
+Khi đã được set `true`, thư viện giữ nguyên qua các lần mở app sau và không tự reset về `false`.
+
+### Luồng sử dụng thực tế
+
+Ví dụ app có bảng kịch bản gồm 2 cột `Non-full ads` và `Full ads`.
+
+Khi app cần quyết định show ads ở một vị trí:
+
+```swift
+let config = AdMobLibrary.isFullAds
+    ? remoteConfig.fullAds
+    : remoteConfig.nonFullAds
+
+if config.openSplashEnabled {
+    showOpenSplashAd(adUnitID: config.openSplashAdUnitID)
+}
+```
+
+Với user lần đầu mở app:
+
+```text
+App mở lần đầu
+→ AdMobLibrary.isFullAds mặc định false
+→ app đọc cột Non-full ads
+→ vị trí nào TRUE thì show ads
+→ nếu ad phát sinh paid event revenue > 0
+→ thư viện lưu FULL_ADS = true
+→ các lần đọc config tiếp theo dùng cột Full ads
+```
+
+### Lưu ý với openSplash
+
+`openSplash` không tự set `isFullAds`.
+
+`isFullAds` chỉ được set `true` nếu ad ở `openSplash` hoặc bất kỳ vị trí ad nào khác phát sinh paid event với revenue > 0.
+
+Luồng đúng:
+
+```text
+User vào openSplash
+→ app vẫn đọc giá trị isFullAds hiện tại
+→ nếu false thì dùng cột Non-full ads
+→ nếu openSplash ad show và có paid event valueMicros > 0
+→ isFullAds mới chuyển thành true
+→ các ads sau nên đọc lại isFullAds để dùng cột Full ads
+```
+
+Nếu app đã load sẵn ad bằng ID của cột `Non-full ads`, sau đó `isFullAds` chuyển thành `true`, ad đã load sẵn sẽ không tự đổi ID. Ở lần load/reload tiếp theo, app cần đọc lại `AdMobLibrary.isFullAds` để chọn config mới.
+
+### Phân biệt với fullscreen ad đang hiển thị
+
+`AdMobLibrary.isFullAds` là phân loại user persistent theo revenue.
+
+`AdMobLibrary.appOpen.isShowing` hoặc các cờ runtime tương tự chỉ cho biết hiện tại có fullscreen ad đang hiển thị hay không.
+
+Hai khái niệm này độc lập với nhau.
+
+---
+
 ## 🔒 GDPR Consent
 
 ```swift
@@ -627,6 +714,22 @@ func handleConsent() async {
 ---
 
 ## 📚 API Reference
+
+### AdMobLibrary
+
+| API | Mô tả |
+|-----|-------|
+| `AdMobLibrary.initialize(...)` | Khởi tạo Google Mobile Ads SDK, có thể truyền custom Ad Unit IDs và consent flow |
+| `AdMobLibrary.preloadAllAds()` | Preload Interstitial, Rewarded, Rewarded Interstitial, App Open và Native |
+| `AdMobLibrary.isFullAds` | Đọc trạng thái persistent `FULL_ADS`; `true` khi user đã từng có paid ad event revenue > 0 |
+| `AdMobLibrary.sharedPreferences.getFullAdsValue()` | Đọc trực tiếp giá trị `FULL_ADS` từ UserDefaults |
+
+**Ví dụ chọn cột config:**
+```swift
+let adsConfig = AdMobLibrary.isFullAds
+    ? remoteConfig.fullAds
+    : remoteConfig.nonFullAds
+```
 
 ### Banner Ads
 

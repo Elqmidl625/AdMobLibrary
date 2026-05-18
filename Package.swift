@@ -28,5 +28,9 @@ let package = Package(
                 .product(name: "GoogleUserMessagingPlatform", package: "swift-package-manager-google-user-messaging-platform")
             ]
         ),
+        .testTarget(
+            name: "AdMobLibraryTests",
+            dependencies: ["AdMobLibrary"]
+        ),
     ]
 )
