@@ -284,10 +284,24 @@ NativeAdView()
     .frame(height: 200)
 ```
 
+**Native high/fallback cho kịch bản `nativeFullSplashHigh` → `nativeFullSplash`:**
+
+```swift
+NativeAdView(
+    adUnitID: remoteConfig.nativeFullSplash,
+    highAdUnitID: remoteConfig.nativeFullSplashHigh
+)
+.frame(height: 300)
+```
+
+Luồng load là: thư viện thử load `highAdUnitID` trước. Nếu `nativeFullSplashHigh` load thành công thì dùng ad đó. Nếu `nativeFullSplashHigh` fail thì thư viện tự load tiếp `adUnitID` fallback, ví dụ `nativeFullSplash`. Nếu vị trí nào chỉ dùng `nativeFullSplash`, truyền `highAdUnitID` là `nil` hoặc chuỗi rỗng.
+
 **Với custom SwiftUI layout:**
 
 ```swift
 NativeAdView(
+    adUnitID: remoteConfig.nativeFullSplash,
+    highAdUnitID: remoteConfig.nativeFullSplashHigh,
     customView: { nativeAd in
         AnyView(
             HStack {
@@ -382,6 +396,7 @@ CustomNativeAdView(nibName: "CustomNativeAdView")
 ```swift
 CustomNativeAdView(
     adUnitID: "ca-app-pub-xxxxx/native",
+    highAdUnitID: "ca-app-pub-xxxxx/native-high",
     nibName: "CustomNativeAdView",
     bundle: nil,
     events: NativeAdEvents(
@@ -432,7 +447,10 @@ class NativeAdViewController: UIViewController {
     
     override func viewDidLoad() {
         super.viewDidLoad()
-        adLoader.load()
+        adLoader.load(
+            adUnitID: remoteConfig.nativeFullSplash,
+            highAdUnitID: remoteConfig.nativeFullSplashHigh
+        )
     }
     
     func displayAd() {
@@ -862,34 +880,37 @@ AdMobLibrary.appOpen.showIfAvailable()
 
 | API | Mô tả |
 |-----|-------|
-| `AdMobLibrary.native.load(adUnitID: String?, completion: ((Result<NativeAd, Error>) -> Void)?)` | Load ad với callback (trả về NativeAd) |
-| `AdMobLibrary.native.load(adUnitID: String?) async throws -> NativeAd` | Load ad với async/await (trả về NativeAd) |
-| `AdMobLibrary.native.preload(adUnitID: String?)` | Preload ad |
+| `AdMobLibrary.native.load(adUnitID: String?, highAdUnitID: String?, completion: ((Result<NativeAd, Error>) -> Void)?)` | Load native high trước, nếu fail thì fallback về adUnitID |
+| `AdMobLibrary.native.load(adUnitID: String?, highAdUnitID: String?) async throws -> NativeAd` | Load native high/fallback với async/await |
+| `AdMobLibrary.native.preload(adUnitID: String?, highAdUnitID: String?)` | Preload native high/fallback |
 | `AdMobLibrary.native.isLoaded` | Kiểm tra ad đã sẵn sàng (Bool) |
 | `AdMobLibrary.native.isLoading` | Kiểm tra đang load (Bool) |
 | `AdMobLibrary.native.nativeAd` | Lấy NativeAd đã load (NativeAd?) |
 | `AdMobLibrary.native.error` | Lỗi nếu có (Error?) |
 | `AdMobLibrary.native.events` | Event callbacks (NativeAdEvents?) |
-| `NativeAdView(adUnitID: String?, customView: ((NativeAd) -> AnyView)?, events: NativeAdEvents?)` | SwiftUI View với layout mặc định hoặc custom |
-| `NativeAdView(adUnitID: String?, events: NativeAdEvents?)` | SwiftUI View với layout mặc định |
+| `NativeAdView(adUnitID: String?, highAdUnitID: String?, customView: ((NativeAd) -> AnyView)?, events: NativeAdEvents?)` | SwiftUI View với layout mặc định hoặc custom, hỗ trợ high/fallback |
+| `NativeAdView(adUnitID: String?, highAdUnitID: String?, events: NativeAdEvents?)` | SwiftUI View với layout mặc định, hỗ trợ high/fallback |
 | `NativeAdView.refresh()` | Reload ad trong NativeAdView |
-| `CustomNativeAdView(adUnitID: String?, nibName: String, bundle: Bundle?, events: NativeAdEvents?)` | SwiftUI View với custom XIB |
+| `CustomNativeAdView(adUnitID: String?, highAdUnitID: String?, nibName: String, bundle: Bundle?, events: NativeAdEvents?)` | SwiftUI View với custom XIB, hỗ trợ high/fallback |
 | `CustomNativeAdView.refresh()` | Reload ad trong CustomNativeAdView |
 | `NativeAdLoader(events: NativeAdEvents?)` | Tạo loader cho UIKit/custom XIB |
-| `NativeAdLoader.load(adUnitID: String?, rootViewController: UIViewController?, completion: ((Result<NativeAd, Error>) -> Void)?)` | Load ad với callback |
-| `NativeAdLoader.load(adUnitID: String?, rootViewController: UIViewController?) async throws -> NativeAd` | Load ad với async/await |
+| `NativeAdLoader.load(adUnitID: String?, highAdUnitID: String?, rootViewController: UIViewController?, completion: ((Result<NativeAd, Error>) -> Void)?)` | Load native high/fallback với callback |
+| `NativeAdLoader.load(adUnitID: String?, highAdUnitID: String?, rootViewController: UIViewController?) async throws -> NativeAd` | Load native high/fallback với async/await |
 | `NativeAdLoader.displayAd(nibName: String, bundle: Bundle?, in containerView: UIView) -> GADNativeAdView?` | Hiển thị ad vào container từ XIB |
 | `NativeAdLoader.refresh(rootViewController: UIViewController?)` | Reload ad |
 | `NativeAdLoader.isLoaded` | Kiểm tra ad đã load (Bool) |
 | `NativeAdLoader.isLoading` | Kiểm tra đang load (Bool) |
 | `NativeAdLoader.nativeAd` | Lấy NativeAd đã load (NativeAd?) |
 | `NativeAdLoader.error` | Lỗi nếu có (Error?) |
-| `NativeAdState.load(adUnitID: String?)` | Load ad trong NativeAdView (internal) |
+| `NativeAdState.load(adUnitID: String?, highAdUnitID: String?)` | Load ad trong NativeAdView (internal), hỗ trợ high/fallback |
 
 **Ví dụ:**
 ```swift
 // SwiftUI - Layout mặc định
-NativeAdView(adUnitID: "ca-app-pub-xxxxx/native")
+NativeAdView(
+    adUnitID: "ca-app-pub-xxxxx/native",
+    highAdUnitID: "ca-app-pub-xxxxx/native-high"
+)
 
 // SwiftUI - Custom layout
 NativeAdView(customView: { nativeAd in
@@ -902,7 +923,10 @@ NativeAdView(customView: { nativeAd in
 CustomNativeAdView(nibName: "CustomNativeAdView")
 
 // Singleton manager
-AdMobLibrary.native.load(adUnitID: "ca-app-pub-xxxxx/native") { result in
+AdMobLibrary.native.load(
+    adUnitID: "ca-app-pub-xxxxx/native",
+    highAdUnitID: "ca-app-pub-xxxxx/native-high"
+) { result in
     if case .success(let nativeAd) = result {
         print("Loaded: \(nativeAd.headline ?? "")")
     }
@@ -910,7 +934,10 @@ AdMobLibrary.native.load(adUnitID: "ca-app-pub-xxxxx/native") { result in
 
 // UIKit
 let loader = NativeAdLoader()
-loader.load(adUnitID: "ca-app-pub-xxxxx/native") { result in
+loader.load(
+    adUnitID: "ca-app-pub-xxxxx/native",
+    highAdUnitID: "ca-app-pub-xxxxx/native-high"
+) { result in
     if case .success = result {
         loader.displayAd(nibName: "CustomNativeAdView", in: containerView)
     }

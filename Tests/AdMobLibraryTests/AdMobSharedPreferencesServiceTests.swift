@@ -61,3 +61,55 @@ final class AdMobSharedPreferencesServiceTests: XCTestCase {
         XCTAssertTrue(reloadedService.isFullAds)
     }
 }
+
+final class NativeAdUnitIDLoadPlanTests: XCTestCase {
+    
+    func testUsesFallbackOnlyWhenHighAdUnitIDIsMissing() {
+        var loadPlan = NativeAdUnitIDLoadPlan(
+            adUnitID: "nativeFullSplash",
+            highAdUnitID: nil,
+            defaultAdUnitID: "defaultNative"
+        )
+        
+        XCTAssertEqual(loadPlan.currentAdUnitID, "nativeFullSplash")
+        XCTAssertFalse(loadPlan.isLoadingHighPriorityAd)
+        XCTAssertNil(loadPlan.advanceAfterFailure())
+    }
+    
+    func testUsesFallbackOnlyWhenHighAdUnitIDIsEmpty() {
+        var loadPlan = NativeAdUnitIDLoadPlan(
+            adUnitID: "nativeFullSplash",
+            highAdUnitID: "   ",
+            defaultAdUnitID: "defaultNative"
+        )
+        
+        XCTAssertEqual(loadPlan.currentAdUnitID, "nativeFullSplash")
+        XCTAssertNil(loadPlan.advanceAfterFailure())
+    }
+    
+    func testLoadsHighPriorityBeforeFallback() {
+        var loadPlan = NativeAdUnitIDLoadPlan(
+            adUnitID: "nativeFullSplash",
+            highAdUnitID: "nativeFullSplashHigh",
+            defaultAdUnitID: "defaultNative"
+        )
+        
+        XCTAssertEqual(loadPlan.currentAdUnitID, "nativeFullSplashHigh")
+        XCTAssertTrue(loadPlan.isLoadingHighPriorityAd)
+        XCTAssertEqual(loadPlan.advanceAfterFailure(), "nativeFullSplash")
+        XCTAssertFalse(loadPlan.isLoadingHighPriorityAd)
+        XCTAssertNil(loadPlan.advanceAfterFailure())
+    }
+    
+    func testDoesNotDuplicateSameHighAndFallbackID() {
+        var loadPlan = NativeAdUnitIDLoadPlan(
+            adUnitID: "nativeFullSplash",
+            highAdUnitID: "nativeFullSplash",
+            defaultAdUnitID: "defaultNative"
+        )
+        
+        XCTAssertEqual(loadPlan.currentAdUnitID, "nativeFullSplash")
+        XCTAssertFalse(loadPlan.isLoadingHighPriorityAd)
+        XCTAssertNil(loadPlan.advanceAfterFailure())
+    }
+}

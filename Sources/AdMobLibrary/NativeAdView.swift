@@ -8,6 +8,53 @@
 import SwiftUI
 import GoogleMobileAds
 
+// MARK: - Native Ad Unit ID Load Plan
+struct NativeAdUnitIDLoadPlan {
+    private let adUnitIDs: [String]
+    private var currentIndex = 0
+    
+    init(
+        adUnitID: String?,
+        highAdUnitID: String?,
+        defaultAdUnitID: String
+    ) {
+        let fallbackAdUnitID = Self.normalized(adUnitID) ?? defaultAdUnitID
+        
+        if let highAdUnitID = Self.normalized(highAdUnitID),
+           highAdUnitID != fallbackAdUnitID {
+            self.adUnitIDs = [highAdUnitID, fallbackAdUnitID]
+        } else {
+            self.adUnitIDs = [fallbackAdUnitID]
+        }
+    }
+    
+    var currentAdUnitID: String {
+        adUnitIDs[currentIndex]
+    }
+    
+    var isLoadingHighPriorityAd: Bool {
+        adUnitIDs.count > 1 && currentIndex == 0
+    }
+    
+    mutating func advanceAfterFailure() -> String? {
+        guard currentIndex + 1 < adUnitIDs.count else {
+            return nil
+        }
+        
+        currentIndex += 1
+        return currentAdUnitID
+    }
+    
+    private static func normalized(_ adUnitID: String?) -> String? {
+        guard let adUnitID = adUnitID?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !adUnitID.isEmpty else {
+            return nil
+        }
+        
+        return adUnitID
+    }
+}
+
 // MARK: - Native Ad State
 @MainActor
 public class NativeAdState: NSObject, ObservableObject {
@@ -21,6 +68,8 @@ public class NativeAdState: NSObject, ObservableObject {
     
     private var adLoader: AdLoader?
     private var adUnitID: String?
+    private var highAdUnitID: String?
+    private var loadPlan: NativeAdUnitIDLoadPlan?
     
     public override init() {
         super.init()
@@ -32,14 +81,25 @@ public class NativeAdState: NSObject, ObservableObject {
     }
     
     /// Load Native Ad
-    public func load(adUnitID: String? = nil) {
-        let unitID = adUnitID ?? AdMobManager.shared.adUnitIDs.native
-        self.adUnitID = unitID
+    public func load(adUnitID: String? = nil, highAdUnitID: String? = nil) {
+        self.adUnitID = adUnitID
+        self.highAdUnitID = highAdUnitID
         
         guard !isLoading else { return }
         
+        let loadPlan = NativeAdUnitIDLoadPlan(
+            adUnitID: adUnitID,
+            highAdUnitID: highAdUnitID,
+            defaultAdUnitID: AdMobManager.shared.adUnitIDs.native
+        )
+        self.loadPlan = loadPlan
         isLoading = true
         error = nil
+        loadCurrentNativeAd(adUnitID: loadPlan.currentAdUnitID)
+    }
+    
+    private func loadCurrentNativeAd(adUnitID: String) {
+        let priorityLabel = loadPlan?.isLoadingHighPriorityAd == true ? "high priority " : ""
         
         guard let rootViewController = AdMobManager.shared.getRootViewController() else {
             isLoading = false
@@ -50,8 +110,10 @@ public class NativeAdState: NSObject, ObservableObject {
             return
         }
         
+        print("🔄 Loading \(priorityLabel)native ad")
+        
         adLoader = AdLoader(
-            adUnitID: unitID,
+            adUnitID: adUnitID,
             rootViewController: rootViewController,
             adTypes: [.native],
             options: nil
@@ -62,7 +124,7 @@ public class NativeAdState: NSObject, ObservableObject {
     
     /// Refresh ad
     public func refresh() {
-        load(adUnitID: adUnitID)
+        load(adUnitID: adUnitID, highAdUnitID: highAdUnitID)
     }
 }
 
@@ -71,6 +133,14 @@ extension NativeAdState: AdLoaderDelegate {
     nonisolated public func adLoader(_ adLoader: AdLoader, didFailToReceiveAdWithError error: Error) {
         print("❌ Native ad failed to load: \(error.localizedDescription)")
         Task { @MainActor in
+            if var loadPlan = self.loadPlan,
+               let fallbackAdUnitID = loadPlan.advanceAfterFailure() {
+                self.loadPlan = loadPlan
+                print("⚠️ Native high priority ad failed, loading fallback native ad")
+                self.loadCurrentNativeAd(adUnitID: fallbackAdUnitID)
+                return
+            }
+            
             self.isLoading = false
             self.isLoaded = false
             self.error = error
@@ -143,14 +213,17 @@ extension NativeAdState: NativeAdDelegate {
 public struct NativeAdView: View {
     @StateObject private var adState: NativeAdState
     let adUnitID: String?
+    let highAdUnitID: String?
     let customView: ((NativeAd) -> AnyView)?
     
     public init(
         adUnitID: String? = nil,
+        highAdUnitID: String? = nil,
         customView: ((NativeAd) -> AnyView)? = nil,
         events: NativeAdEvents? = nil
     ) {
         self.adUnitID = adUnitID
+        self.highAdUnitID = highAdUnitID
         self.customView = customView
         
         // Tạo state với events
@@ -178,7 +251,7 @@ public struct NativeAdView: View {
         }
         .onAppear {
             if !adState.isLoaded && !adState.isLoading {
-                adState.load(adUnitID: adUnitID)
+                adState.load(adUnitID: adUnitID, highAdUnitID: highAdUnitID)
             }
         }
     }
@@ -374,22 +447,26 @@ typealias NativeAdView_ = GoogleMobileAds.NativeAdView
 public struct CustomNativeAdView: View {
     @StateObject private var adLoader: NativeAdLoader
     let adUnitID: String?
+    let highAdUnitID: String?
     let nibName: String
     let bundle: Bundle?
     
     /// Khởi tạo Native Ad View với custom XIB
     /// - Parameters:
     ///   - adUnitID: Ad Unit ID (mặc định sử dụng ID trong AdMobManager)
+    ///   - highAdUnitID: Ad Unit ID ưu tiên cao. Nếu nil/rỗng thì chỉ load adUnitID.
     ///   - nibName: Tên file XIB chứa GADNativeAdView
     ///   - bundle: Bundle chứa XIB (mặc định là main bundle)
     ///   - events: Event callbacks cho Native Ad
     public init(
         adUnitID: String? = nil,
+        highAdUnitID: String? = nil,
         nibName: String,
         bundle: Bundle? = nil,
         events: NativeAdEvents? = nil
     ) {
         self.adUnitID = adUnitID
+        self.highAdUnitID = highAdUnitID
         self.nibName = nibName
         self.bundle = bundle
         
@@ -418,7 +495,7 @@ public struct CustomNativeAdView: View {
         }
         .onAppear {
             if !adLoader.isLoaded && !adLoader.isLoading {
-                adLoader.load(adUnitID: adUnitID)
+                adLoader.load(adUnitID: adUnitID, highAdUnitID: highAdUnitID)
             }
         }
     }
@@ -567,6 +644,9 @@ public final class NativeAdLoader: NSObject, ObservableObject {
     // MARK: - Private Properties
     private var adLoader: AdLoader?
     private var adUnitID: String?
+    private var highAdUnitID: String?
+    private var loadPlan: NativeAdUnitIDLoadPlan?
+    private weak var loadRootViewController: UIViewController?
     private var loadCompletion: ((Result<NativeAd, Error>) -> Void)?
     
     public override init() {
@@ -583,17 +663,15 @@ public final class NativeAdLoader: NSObject, ObservableObject {
     /// Load Native Ad
     /// - Parameters:
     ///   - adUnitID: Ad Unit ID
+    ///   - highAdUnitID: Ad Unit ID ưu tiên cao. Nếu nil/rỗng thì chỉ load adUnitID.
     ///   - rootViewController: View controller để present
     ///   - completion: Callback khi load xong
     public func load(
         adUnitID: String? = nil,
+        highAdUnitID: String? = nil,
         rootViewController: UIViewController? = nil,
         completion: ((Result<NativeAd, Error>) -> Void)? = nil
     ) {
-        let unitID = adUnitID ?? AdMobManager.shared.adUnitIDs.native
-        self.adUnitID = unitID
-        self.loadCompletion = completion
-        
         guard !isLoading else {
             print("⚠️ Native ad is already loading")
             return
@@ -607,12 +685,28 @@ public final class NativeAdLoader: NSObject, ObservableObject {
             return
         }
         
+        let loadPlan = NativeAdUnitIDLoadPlan(
+            adUnitID: adUnitID,
+            highAdUnitID: highAdUnitID,
+            defaultAdUnitID: AdMobManager.shared.adUnitIDs.native
+        )
+        self.adUnitID = adUnitID
+        self.highAdUnitID = highAdUnitID
+        self.loadPlan = loadPlan
+        self.loadRootViewController = rootVC
+        self.loadCompletion = completion
         isLoading = true
         error = nil
+        loadCurrentNativeAd(adUnitID: loadPlan.currentAdUnitID, rootViewController: rootVC)
+    }
+    
+    private func loadCurrentNativeAd(adUnitID: String, rootViewController: UIViewController) {
+        let priorityLabel = loadPlan?.isLoadingHighPriorityAd == true ? "high priority " : ""
+        print("🔄 Loading \(priorityLabel)native ad")
         
         adLoader = AdLoader(
-            adUnitID: unitID,
-            rootViewController: rootVC,
+            adUnitID: adUnitID,
+            rootViewController: rootViewController,
             adTypes: [.native],
             options: nil
         )
@@ -623,10 +717,11 @@ public final class NativeAdLoader: NSObject, ObservableObject {
     /// Load Native Ad với async/await
     public func load(
         adUnitID: String? = nil,
+        highAdUnitID: String? = nil,
         rootViewController: UIViewController? = nil
     ) async throws -> NativeAd {
         try await withCheckedThrowingContinuation { continuation in
-            load(adUnitID: adUnitID, rootViewController: rootViewController) { result in
+            load(adUnitID: adUnitID, highAdUnitID: highAdUnitID, rootViewController: rootViewController) { result in
                 switch result {
                 case .success(let ad):
                     continuation.resume(returning: ad)
@@ -733,7 +828,12 @@ public final class NativeAdLoader: NSObject, ObservableObject {
     
     /// Refresh ad
     public func refresh(rootViewController: UIViewController? = nil) {
-        load(adUnitID: adUnitID, rootViewController: rootViewController, completion: loadCompletion)
+        load(
+            adUnitID: adUnitID,
+            highAdUnitID: highAdUnitID,
+            rootViewController: rootViewController,
+            completion: loadCompletion
+        )
     }
 }
 
@@ -742,6 +842,15 @@ extension NativeAdLoader: AdLoaderDelegate {
     nonisolated public func adLoader(_ adLoader: AdLoader, didFailToReceiveAdWithError error: Error) {
         print("❌ Native ad failed to load: \(error.localizedDescription)")
         Task { @MainActor in
+            if var loadPlan = self.loadPlan,
+               let fallbackAdUnitID = loadPlan.advanceAfterFailure(),
+               let rootViewController = self.loadRootViewController ?? AdMobManager.shared.getRootViewController() {
+                self.loadPlan = loadPlan
+                print("⚠️ Native high priority ad failed, loading fallback native ad")
+                self.loadCurrentNativeAd(adUnitID: fallbackAdUnitID, rootViewController: rootViewController)
+                return
+            }
+            
             self.isLoading = false
             self.isLoaded = false
             self.error = error
@@ -831,6 +940,9 @@ public final class NativeAdManager: NSObject, ObservableObject {
     // MARK: - Private Properties
     private var adLoader: AdLoader?
     private var adUnitID: String?
+    private var highAdUnitID: String?
+    private var loadPlan: NativeAdUnitIDLoadPlan?
+    private weak var loadRootViewController: UIViewController?
     
     private override init() {
         super.init()
@@ -840,11 +952,9 @@ public final class NativeAdManager: NSObject, ObservableObject {
     
     public func load(
         adUnitID: String? = nil,
+        highAdUnitID: String? = nil,
         completion: ((Result<NativeAd, Error>) -> Void)? = nil
     ) {
-        let unitID = adUnitID ?? AdMobManager.shared.adUnitIDs.native
-        self.adUnitID = unitID
-        
         guard !isLoading else {
             print("⚠️ Native ad is already loading")
             return
@@ -857,26 +967,40 @@ public final class NativeAdManager: NSObject, ObservableObject {
             return
         }
         
+        let loadPlan = NativeAdUnitIDLoadPlan(
+            adUnitID: adUnitID,
+            highAdUnitID: highAdUnitID,
+            defaultAdUnitID: AdMobManager.shared.adUnitIDs.native
+        )
+        self.adUnitID = adUnitID
+        self.highAdUnitID = highAdUnitID
+        self.loadPlan = loadPlan
+        self.loadRootViewController = rootViewController
         isLoading = true
         error = nil
         
+        // Store completion handler
+        objc_setAssociatedObject(self, "completion", completion, .OBJC_ASSOCIATION_RETAIN)
+        loadCurrentNativeAd(adUnitID: loadPlan.currentAdUnitID, rootViewController: rootViewController)
+    }
+    
+    private func loadCurrentNativeAd(adUnitID: String, rootViewController: UIViewController) {
+        let priorityLabel = loadPlan?.isLoadingHighPriorityAd == true ? "high priority " : ""
+        print("🔄 Loading \(priorityLabel)native ad")
+        
         adLoader = AdLoader(
-            adUnitID: unitID,
+            adUnitID: adUnitID,
             rootViewController: rootViewController,
             adTypes: [.native],
             options: nil
         )
         adLoader?.delegate = self
-        
-        // Store completion handler
-        objc_setAssociatedObject(self, "completion", completion, .OBJC_ASSOCIATION_RETAIN)
-        
         adLoader?.load(AdMobManager.shared.createAdRequest())
     }
     
-    public func load(adUnitID: String? = nil) async throws -> NativeAd {
+    public func load(adUnitID: String? = nil, highAdUnitID: String? = nil) async throws -> NativeAd {
         try await withCheckedThrowingContinuation { continuation in
-            load(adUnitID: adUnitID) { result in
+            load(adUnitID: adUnitID, highAdUnitID: highAdUnitID) { result in
                 switch result {
                 case .success(let ad):
                     continuation.resume(returning: ad)
@@ -887,9 +1011,9 @@ public final class NativeAdManager: NSObject, ObservableObject {
         }
     }
     
-    public func preload(adUnitID: String? = nil) {
+    public func preload(adUnitID: String? = nil, highAdUnitID: String? = nil) {
         if !isLoaded && !isLoading {
-            load(adUnitID: adUnitID)
+            load(adUnitID: adUnitID, highAdUnitID: highAdUnitID)
         }
     }
 }
@@ -899,6 +1023,15 @@ extension NativeAdManager: AdLoaderDelegate {
     nonisolated public func adLoader(_ adLoader: AdLoader, didFailToReceiveAdWithError error: Error) {
         print("❌ Native ad failed to load: \(error.localizedDescription)")
         Task { @MainActor in
+            if var loadPlan = self.loadPlan,
+               let fallbackAdUnitID = loadPlan.advanceAfterFailure(),
+               let rootViewController = self.loadRootViewController ?? AdMobManager.shared.getRootViewController() {
+                self.loadPlan = loadPlan
+                print("⚠️ Native high priority ad failed, loading fallback native ad")
+                self.loadCurrentNativeAd(adUnitID: fallbackAdUnitID, rootViewController: rootViewController)
+                return
+            }
+            
             self.isLoading = false
             self.isLoaded = false
             self.error = error
