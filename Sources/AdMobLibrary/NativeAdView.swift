@@ -90,6 +90,9 @@ extension NativeAdState: NativeAdLoaderDelegate {
             self.isLoaded = true
             self.nativeAd = nativeAd
             nativeAd.delegate = self
+            nativeAd.paidEventHandler = { adValue in
+                AdMobPaidEventTracker.record(adValue: adValue, adFormat: "Native")
+            }
             self.error = nil
             
             // Trigger event callback
@@ -758,6 +761,9 @@ extension NativeAdLoader: NativeAdLoaderDelegate {
             self.isLoaded = true
             self.nativeAd = nativeAd
             nativeAd.delegate = self
+            nativeAd.paidEventHandler = { adValue in
+                AdMobPaidEventTracker.record(adValue: adValue, adFormat: "Native")
+            }
             self.error = nil
             self.loadCompletion?(.success(nativeAd))
             
@@ -916,6 +922,9 @@ extension NativeAdManager: NativeAdLoaderDelegate {
             self.isLoaded = true
             self.nativeAd = nativeAd
             nativeAd.delegate = self
+            nativeAd.paidEventHandler = { adValue in
+                AdMobPaidEventTracker.record(adValue: adValue, adFormat: "Native")
+            }
             self.error = nil
             
             // Trigger event callback
@@ -965,4 +974,3 @@ extension NativeAdManager: NativeAdDelegate {
         }
     }
 }
-

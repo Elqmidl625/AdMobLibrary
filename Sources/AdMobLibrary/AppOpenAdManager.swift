@@ -163,6 +163,9 @@ public final class AppOpenAdManager: NSObject, ObservableObject {
                 
                 self?.appOpenAd = ad
                 self?.appOpenAd?.fullScreenContentDelegate = self
+                self?.appOpenAd?.paidEventHandler = { adValue in
+                    AdMobPaidEventTracker.record(adValue: adValue, adFormat: "App Open")
+                }
                 self?.loadTime = Date()
                 self?.isLoaded = true
                 print("✅ App Open ad loaded successfully")
@@ -391,4 +394,3 @@ public struct AppOpenAdHandler {
         }
     }
 }
-

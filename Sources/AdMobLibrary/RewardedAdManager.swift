@@ -100,6 +100,9 @@ public final class RewardedAdManager: NSObject, ObservableObject {
                 
                 self?.rewardedAd = ad
                 self?.rewardedAd?.fullScreenContentDelegate = self
+                self?.rewardedAd?.paidEventHandler = { adValue in
+                    AdMobPaidEventTracker.record(adValue: adValue, adFormat: "Rewarded")
+                }
                 self?.isLoaded = true
                 print("✅ Rewarded ad loaded successfully")
                 
@@ -388,6 +391,9 @@ public final class RewardedInterstitialAdManager: NSObject, ObservableObject {
                 
                 self?.rewardedInterstitialAd = ad
                 self?.rewardedInterstitialAd?.fullScreenContentDelegate = self
+                self?.rewardedInterstitialAd?.paidEventHandler = { adValue in
+                    AdMobPaidEventTracker.record(adValue: adValue, adFormat: "Rewarded Interstitial")
+                }
                 self?.isLoaded = true
                 print("✅ Rewarded Interstitial ad loaded successfully")
                 

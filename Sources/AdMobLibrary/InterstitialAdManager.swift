@@ -77,6 +77,9 @@ public final class InterstitialAdManager: NSObject, ObservableObject {
                 
                 self?.interstitialAd = ad
                 self?.interstitialAd?.fullScreenContentDelegate = self
+                self?.interstitialAd?.paidEventHandler = { adValue in
+                    AdMobPaidEventTracker.record(adValue: adValue, adFormat: "Interstitial")
+                }
                 self?.isLoaded = true
                 print("✅ Interstitial ad loaded successfully")
                 

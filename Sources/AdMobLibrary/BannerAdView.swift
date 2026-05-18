@@ -123,6 +123,9 @@ struct BannerAdViewRepresentable: UIViewRepresentable {
         let bannerView = GoogleMobileAds.BannerView(adSize: adSize.gadAdSize)
         bannerView.adUnitID = adUnitID
         bannerView.delegate = context.coordinator
+        bannerView.paidEventHandler = { adValue in
+            AdMobPaidEventTracker.record(adValue: adValue, adFormat: "Banner")
+        }
         
         // Lấy root view controller
         if let rootViewController = AdMobManager.shared.getRootViewController() {

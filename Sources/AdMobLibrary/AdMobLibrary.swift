@@ -105,6 +105,16 @@ public struct AdMobLibrary {
     @MainActor
     public static var consent: ConsentManager { .shared }
     
+    /// Persistent user classification. True after any paid ad event reports revenue > 0.
+    public static var isFullAds: Bool {
+        AdMobSharedPreferencesService.shared.isFullAds
+    }
+    
+    /// Shared preferences style storage for ad-related persistent flags.
+    public static var sharedPreferences: AdMobSharedPreferencesService {
+        .shared
+    }
+    
     // MARK: - Preload All Ads
     
     /// Preload tất cả các loại quảng cáo
