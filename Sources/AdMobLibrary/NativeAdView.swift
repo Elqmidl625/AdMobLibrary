@@ -240,8 +240,7 @@ public struct NativeAdView: View {
                     DefaultNativeAdView(nativeAd: nativeAd)
                 }
             } else if adState.isLoading {
-                ProgressView()
-                    .frame(height: 120)
+                AdShimmerLoadingView(height: 120)
             } else if adState.error != nil {
                 EmptyView()
             } else {
@@ -484,8 +483,7 @@ public struct CustomNativeAdView: View {
                     bundle: bundle
                 )
             } else if adLoader.isLoading {
-                ProgressView()
-                    .frame(height: 120)
+                AdShimmerLoadingView(height: 120)
             } else if adLoader.error != nil {
                 EmptyView()
             } else {

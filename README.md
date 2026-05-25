@@ -35,6 +35,7 @@ Thư viện quảng cáo AdMob hoàn chỉnh cho SwiftUI, hỗ trợ tất cả 
 | ✅ Rewarded Interstitial | Quảng cáo toàn màn hình có thưởng |
 | ✅ App Open Ads | Quảng cáo khi mở app |
 | ✅ Native Ads | Quảng cáo tự nhiên với custom layout |
+| ✅ Shimmer Loading | Placeholder shimmer khi Native Ad đang load |
 | ✅ Custom XIB | Hỗ trợ load Native Ads từ XIB/Storyboard |
 | ✅ Event Callbacks | Bắt tất cả các sự kiện (impression, click, dismiss...) |
 | ✅ Full ads / Non-full ads | Phân loại user theo paid ad revenue event |
@@ -295,6 +296,12 @@ NativeAdView(
 ```
 
 Luồng load là: thư viện thử load `highAdUnitID` trước. Nếu `nativeFullSplashHigh` load thành công thì dùng ad đó. Nếu `nativeFullSplashHigh` fail thì thư viện tự load tiếp `adUnitID` fallback, ví dụ `nativeFullSplash`. Nếu vị trí nào chỉ dùng `nativeFullSplash`, truyền `highAdUnitID` là `nil` hoặc chuỗi rỗng.
+
+Khi Native Ad đang load, `NativeAdView` và `CustomNativeAdView` tự hiển thị shimmer placeholder thay cho `ProgressView`.
+
+```swift
+AdShimmerLoadingView(height: 120)
+```
 
 **Với custom SwiftUI layout:**
 
@@ -893,6 +900,7 @@ AdMobLibrary.appOpen.showIfAvailable()
 | `NativeAdView.refresh()` | Reload ad trong NativeAdView |
 | `CustomNativeAdView(adUnitID: String?, highAdUnitID: String?, nibName: String, bundle: Bundle?, events: NativeAdEvents?)` | SwiftUI View với custom XIB, hỗ trợ high/fallback |
 | `CustomNativeAdView.refresh()` | Reload ad trong CustomNativeAdView |
+| `AdShimmerLoadingView(height: CGFloat, cornerRadius: CGFloat)` | Shimmer placeholder mặc định khi ad đang load |
 | `NativeAdLoader(events: NativeAdEvents?)` | Tạo loader cho UIKit/custom XIB |
 | `NativeAdLoader.load(adUnitID: String?, highAdUnitID: String?, rootViewController: UIViewController?, completion: ((Result<NativeAd, Error>) -> Void)?)` | Load native high/fallback với callback |
 | `NativeAdLoader.load(adUnitID: String?, highAdUnitID: String?, rootViewController: UIViewController?) async throws -> NativeAd` | Load native high/fallback với async/await |
