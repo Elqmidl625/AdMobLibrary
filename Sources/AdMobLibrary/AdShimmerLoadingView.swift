@@ -26,6 +26,9 @@ private struct NativeAdShimmerPlaceholder: View {
     let height: CGFloat
     let cornerRadius: CGFloat
     
+    private let backgroundColor = Color(red: 0.96, green: 0.96, blue: 0.96)
+    private let blockColor = Color(red: 0.86, green: 0.86, blue: 0.86)
+    
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             shimmerBlock(width: 24, height: 16, cornerRadius: 4)
@@ -49,7 +52,7 @@ private struct NativeAdShimmerPlaceholder: View {
         .padding(12)
         .frame(maxWidth: .infinity)
         .frame(height: height)
-        .background(Color(.secondarySystemBackground))
+        .background(backgroundColor)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .shimmering()
         .accessibilityLabel("Ad loading")
@@ -63,7 +66,7 @@ private struct NativeAdShimmerPlaceholder: View {
     ) -> some View {
         GeometryReader { geometry in
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(Color(.tertiarySystemFill))
+                .fill(blockColor)
                 .frame(
                     width: width ?? geometry.size.width * min(max(widthRatio ?? 1, 0), 1),
                     height: height
